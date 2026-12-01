@@ -34,7 +34,10 @@ PREFIX = re.compile(r"^(\s*(re|fwd?|rv|res|enc|aw|wg|tr)\s*:\s*|\s*\[[^\]]*\]\s*
 CLOSED = ("completed", "deleted")
 MIN_SUBJECT = 12  # shorter subjects ("Re: question") are too generic to group mail by
 # a to-do that only says to attend: the calendar event already reminds you of that
-ATTEND = re.compile(r"^\s*(attend|join|participate|take part|go to|be at|be present)\b", re.I)
+ATTEND = re.compile(r"^\s*(attend|join|participate|take part|go to|be at|be present|meet"
+                    r"|(have|hold) (a|the) (\w+ )?(meeting|call|chat))\b", re.I)
+# work named in such a to-do ("Meet Ana and bring the figures"): then it is a real to-do
+WORK = re.compile(r"\b(prepare|bring|send|review|read|write|print|finish|submit|upload|share|present|draft|fill)\b", re.I)
 # "Confirm …" is a real to-do only if the email asks for it (triage sets m["asks_to_confirm"])
 CONFIRM = re.compile(r"^\s*confirm\b", re.I)
 
@@ -230,11 +233,13 @@ def add_tasks(cfg, msgs, dry_run=False, today=None):
 
 
 def only_event(m):
-    """True when the to-do is only to attend the email's event, or to confirm it when the email
-    never asks for that (the model sometimes invents it)."""
+    """True when the to-do is only to attend the email's event ("Attend …", "Meet with … to discuss …",
+    with no work such as "bring" or "prepare" in it), or to confirm it when the email never asks for
+    that (the model sometimes invents both)."""
     todo = m["ai"].get("todo") or ""
     unasked = CONFIRM.match(todo) and m.get("asks_to_confirm") is False
-    return bool(m["ai"].get("event") and (ATTEND.match(todo) or unasked))
+    attend = ATTEND.match(todo) and not WORK.search(todo)
+    return bool(m["ai"].get("event") and (attend or unasked))
 
 
 def in_calendar(m):

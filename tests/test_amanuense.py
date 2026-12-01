@@ -1336,6 +1336,23 @@ def test_tasks_same_meeting(fake_caldav, taskdb):
         assert taskdb.in_calendar(g) is not kept, body
 
 
+def test_meeting_todo_is_only_attending():
+    """A to-do that only says to meet or attend gets no task when the event is in the calendar;
+    one that names explicit work keeps it."""
+    from amanuense import tasks
+    ev = {"title": "Meeting with Ana", "date": "2099-01-07", "start": "10:00", "end": None, "place": None, "why": None}
+    only = lambda todo, event=ev: tasks.in_calendar({"ai": {"todo": todo, "event": event}, "event_status": "added"})
+    for todo in ("Meet with Ana Ejemplo in the office on 7-Jan at 10:00 to discuss the tool and an open issue",
+                 "Attend the meeting with Ana", "Join the call with Ana", "Have a video call with Ana about the paper",
+                 "Hold a meeting with the students about the course", "Take part in the workshop"):
+        assert only(todo), todo
+    for todo in ("Meet with Ana and bring the figures", "Prepare the slides for the meeting with Ana",
+                 "Attend the meeting and present the results", "Send Ana the agenda before the call",
+                 "Meeting notes: write them up"):
+        assert not only(todo), todo
+    assert not only("Meet with Ana", event=None)                          # no event: nothing reminds you
+
+
 def test_event_passed_no_task(taskdb):
     """A meeting fixed for the same day, read by the next morning's digest: no event (upcoming skips it)
     and no task for "Attend …" or an unasked "Confirm …"; other work still gets a task."""
