@@ -287,6 +287,7 @@ When `taskwarrior.enabled` is `"auto"` (the default) and the `task` command is i
 
 The model also says whether an email fixes an event you are expected to attend: a meeting, call, talk, class or defence on a stated date. It gives a title, the date, start and end times and a place when the email states them, and one sentence on what the event is for and your role in it.
 
+- **Dates from weekdays:** small models count weekdays badly. So the model gets the email's date in local time with its weekday, and the 14 days that follow it ("Wed 2026-12-02, …"). "El miércoles" then becomes a lookup, not a sum. The prompt also asks it to keep an office as the place, saying whose office it is.
 - **Not events:** a proposal still to be agreed ("can we meet on Tuesday?"), a deadline, or an event you are only told about.
 - **In the digest:** `brief`, `long` and `page` list the upcoming events, soonest first, each once. `counts` has the number, and the summary line says how many were found and added.
 - **In a calendar:** with `events.url` set to a CalDAV calendar, each upcoming event is added there:

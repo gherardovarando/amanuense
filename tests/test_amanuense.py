@@ -1084,6 +1084,45 @@ def test_held_mail_read_once(monkeypatch):
     assert 7 in calls
 
 
+def test_event_weekday_and_office(monkeypatch):
+    """A made-up email sent just after midnight in Madrid (still the day before in UTC) that says
+    "el miércoles ... en tu despacho". The model must get the local date with its weekday and a calendar
+    to look the weekday up in, and the event must land on that Wednesday at 14:00 Madrid with its place."""
+    import time
+    from amanuense import events
+    monkeypatch.setenv("TZ", "Europe/Madrid")
+    time.tzset()
+    try:
+        cfg = config.load(None, require_file=False)
+        msg = {"uid": 1, "from": "Ana Ejemplo <ana@example.org>", "to": ["owner@example.org"],
+               "date": "2026-11-30T23:15:00.000Z", "subject": "Reunión proyecto",
+               "messageId": "<w1@test>", "body": "Hola, nos vemos el miércoles a las 14:00 en tu despacho."}
+        text = model.email_text(msg, 3000)
+        assert "Date: Tue 2026-12-01 00:15" in text                 # local time, not the UTC day before
+        assert "Calendar from that date: Tue 2026-12-01, Wed 2026-12-02, Thu 2026-12-03" in text
+        assert "Mon 2026-12-14" in text and "Tue 2026-12-15" not in text   # 14 days
+        assert "Date: not a date" in model.email_text({**msg, "date": "not a date"}, 3000)
+        assert "miércoles" in model.system_prompt(cfg) and "office" in model.system_prompt(cfg)
+
+        sent = []
+        def chat(m, messages, sch):
+            sent.append(messages)
+            return ('{"category": "info", "needs_action": false, "todo": null, "deadline": null, "priority": "normal",'
+                    ' "summary": "Meeting.", "event_class": "confirmed", "event_date": "2026-12-02",'
+                    ' "event_place": "the owner\'s office", "event_time": "14:00", "event_title": "Meeting with Ana",'
+                    ' "event_until": null, "event_why": null, "sensitive": false}')
+        monkeypatch.setattr(model, "_chat", chat)
+        res = model.classify(cfg, "system", msg)
+        assert f"Today is {datetime.now():%A %Y-%m-%d}." in sent[0][0]["content"]
+        assert "Wed 2026-12-02" in sent[0][1]["content"]
+        ics = events.ics(cfg, {**msg, "ai": res, "sensitive": False}, now=datetime(2026, 12, 1, 5, 30).astimezone())
+        assert "DTSTART:20261202T130000Z" in ics                    # 14:00 Madrid (+01:00)
+        assert "LOCATION:the owner's office" in ics
+    finally:
+        monkeypatch.delenv("TZ")
+        time.tzset()
+
+
 def test_events_dry_run():
     cfg = config.load(None, require_file=False)
     assert "event_class" in model.system_prompt(cfg) and "event_title" in model.schema(["info"])["required"]
